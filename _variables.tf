@@ -206,3 +206,153 @@ The following arguments are supported:
   - ok_actions: The list of actions to execute when this alarm transitions into an OK state from any other state (ARN). 
 EOF
 }
+# ---------------------------------------------------------------------------
+# 2.5.0 additions.
+#
+# Every variable below defaults to a value that renders the distribution
+# EXACTLY as 2.4.0-6 did. Upgrading the ref is a no-op until one is set.
+# No optional() with defaults anywhere: sam-platform runs Terraform 1.2.6.
+# ---------------------------------------------------------------------------
+
+variable "tags" {
+  description = "Tags applied to the CloudFront distribution. Enables per-app cost allocation and gives deploy tooling a stable lookup key instead of string-matching the comment field."
+  type        = map(string)
+  default     = {}
+}
+
+variable "default_cache_behavior_cached_methods" {
+  description = "Methods CloudFront caches on the default cache behavior."
+  type        = list(string)
+  default     = ["GET", "HEAD"]
+}
+
+variable "default_cache_behavior_compress" {
+  description = "Automatically compress objects on the default cache behavior."
+  type        = bool
+  default     = true
+}
+
+variable "default_cache_behavior_function_association" {
+  description = <<-EOF
+    CloudFront Functions to attach to the DEFAULT cache behavior.
+
+    This is the only place a URI rewrite can run for every request, which is what
+    removes the need for a catch-all "/*" ordered cache behavior shadowing the
+    default one.
+
+    List of objects: [{ event_type = "viewer-request", function_arn = "arn:..." }]
+    CloudFront allows at most one function per event type per behavior.
+
+    When non-empty this overrides whatever the `framework` preset would attach.
+  EOF
+  type        = any
+  default     = []
+}
+
+variable "ordered_cache_behavior_inherit_response_headers_policy" {
+  description = <<-EOF
+    When true, an ordered cache behavior that names neither
+    `response_headers_policy_id` nor `response_headers_policy_name` inherits the
+    policy resolved from `default_response_headers_policy`.
+
+    Defaults to false, reproducing 2.4.0-6 where ordered behaviors carried no
+    response-headers policy at all. Turn it on per app and read the plan first:
+    an app whose behaviors shadow the default one is currently serving no
+    security headers, and enabling inheritance is what fixes that.
+  EOF
+  type        = bool
+  default     = false
+}
+
+variable "custom_error_responses" {
+  description = <<-EOF
+    Custom error responses for the distribution.
+
+    Null keeps the single hardcoded block 2.4.0-6 emitted:
+      404 -> 200, body `response_page_path` (default "/index.html").
+
+    Example, for a framework that ships a real 404 document:
+      [{ error_code = 404, response_code = 404, response_page_path = "/404.html" },
+       { error_code = 403, response_code = 404, response_page_path = "/404.html" }]
+  EOF
+  type        = any
+  default     = null
+}
+
+variable "trusted_key_groups" {
+  description = "Public keys to create and attach as a trusted key group on the default cache behavior, for signed URLs and signed cookies."
+  type = list(object({
+    name                = string
+    public_key_contents = string
+  }))
+  default = []
+}
+
+
+
+variable "cloudfront_function_event_type" {
+  description = "Event type used when the module attaches a function ARN it was given: viewer-request or viewer-response."
+  type        = string
+  default     = "viewer-request"
+
+  validation {
+    condition     = contains(["viewer-request", "viewer-response"], var.cloudfront_function_event_type)
+    error_message = "cloudfront_function_event_type must be viewer-request or viewer-response."
+  }
+}
+
+variable "use_origin_access_control" {
+  description = <<-EOF
+    Use Origin Access Control instead of the legacy Origin Access Identity for the
+    S3 origin. OAC is what AWS recommends and is required for SSE-KMS buckets.
+
+    Flipping this on an existing distribution rewrites both the origin and the
+    bucket policy. Plan it deliberately, one app at a time.
+  EOF
+  type        = bool
+  default     = false
+}
+
+variable "framework" {
+  description = <<-EOF
+    Preset that expands into the CloudFront configuration a framework needs, so an
+    app never hand-writes cache behaviors.
+
+      ""        no preset. Behaves exactly as 2.4.0-6.
+      "nextjs"  static export: URI rewrite on the DEFAULT behavior, one long-cache
+                behavior for the static asset prefix, and a real 404.
+      "spa"     single-page app: 404 -> 200 /index.html, stated explicitly instead
+                of inherited from the old hardcoded block.
+  EOF
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = contains(["", "nextjs", "spa"], var.framework)
+    error_message = "framework must be one of: \"\", \"nextjs\", \"spa\"."
+  }
+}
+
+variable "framework_options" {
+  description = <<-EOF
+    Tuning for `framework`. All keys optional.
+
+      trailing_slash            bool    false             MUST match next.config
+      static_asset_path_pattern string  "/_next/static/*"
+      static_cache_policy       string  "Managed-CachingOptimized"
+      not_found_page            string  "/404.html"
+      not_found_status          number  404
+      router_function_arn       string  null   ARN of the URI-rewrite function
+
+    This module does NOT create CloudFront Functions. Create and publish the
+    function wherever you manage it and pass its ARN here, or use the more
+    explicit `default_cache_behavior_function_association`.
+
+    trailing_slash and static_asset_path_pattern must match the framework build.
+    next.config `trailingSlash: false` (the default) exports /about.html; `true`
+    exports /about/index.html. The rewrite function has to agree with whichever
+    you use -- getting it wrong is a site-wide 404, not a subtle bug.
+  EOF
+  type        = any
+  default     = {}
+}

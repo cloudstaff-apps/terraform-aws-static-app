@@ -77,3 +77,53 @@ Module managed by [DNX Solutions](https://github.com/DNXLabs).
 
 ## License
 Apache 2 Licensed. See [LICENSE](https://github.com/DNXLabs/terraform-aws-static-app/blob/master/LICENSE) for full details.
+
+---
+
+## Cloudstaff 2.5.0 — framework presets
+
+`framework = "nextjs"` replaces the three hand-written cache behaviors a Next.js
+static export otherwise needs:
+
+```hcl
+module "static_app" {
+  source = "git::https://github.com/cloudstaff-apps/terraform-aws-static-app.git?ref=2.5.0"
+
+  name         = "nonprod-demo-policy-builder"
+  s3_bucket_id = aws_s3_bucket.this.id
+  hostnames    = ["policy-builder.stage.cloudstaff.app"]
+  hosted_zone  = "stage.cloudstaff.app"
+
+  framework = "nextjs"
+  framework_options = {
+    router_function_arn = aws_cloudfront_function.nextjs_router.arn
+  }
+}
+```
+
+It attaches that function at `viewer-request` on the **default** cache behavior --
+the change that removes the need for a catch-all `/*` behavior existing only to host
+a rewrite -- adds one `/_next/static/*` behavior on `Managed-CachingOptimized`
+carrying the default response-headers policy, and sets a real `404 -> /404.html`.
+
+**This module does not create CloudFront Functions.** Create and publish the function
+wherever you manage edge code and pass its ARN, either through
+`framework_options.router_function_arn` or the more explicit
+`default_cache_behavior_function_association`. The latter is what an app with its own
+edge logic should use.
+
+`static_asset_path_pattern` and the rewrite function must both agree with the
+framework build. `next.config` `trailingSlash: false` (the default) exports
+`/about.html`; `true` exports `/about/index.html`. Wrong function, site-wide 404.
+
+See `examples/nextjs/` and `CHANGELOG.md`.
+
+### Upgrading from 2.4.0-6
+
+Additive only. Bump the ref, change nothing else, and `terraform plan` must report
+`No changes.` on every workspace. If it does not, a default is wrong -- report it
+rather than approving.
+
+`dynamic_ordered_cache_behavior` and `dynamic_custom_origin_config` must be lists,
+never `null`. That was already true in 2.4.0-6; see CHANGELOG for why a `coalesce()`
+guard cannot be added.
