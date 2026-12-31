@@ -102,6 +102,12 @@ variable "dynamic_ordered_cache_behavior" {
   default     = []
 }
 
+variable "enabled" {
+  description = "Whether the distribution serves requests. false switches the site off and keeps the distribution and its settings."
+  type        = bool
+  default     = true
+}
+
 variable "module_enabled" {
   description = "Enable the module to create resources"
   default     = true

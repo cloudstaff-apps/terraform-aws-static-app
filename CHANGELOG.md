@@ -25,6 +25,7 @@ identical to `2.4.0-6`.** Bumping the `?ref=` alone must produce `No changes.`
 - `trusted_key_groups` + `key_groups.tf` (from upstream) for signed URLs and cookies.
 - `use_origin_access_control` — OAC instead of the legacy OAI. Off by default.
 - `tags` on the distribution.
+- `enabled` (default `true`): `false` switches the site off and keeps the distribution.
 - `default_cache_behavior_cached_methods`, `default_cache_behavior_compress`.
 - Outputs: `cloudfront_distribution_id`, `cloudfront_distribution_arn`,
   `cloudfront_origin_access_control_id`, `cloudfront_key_group_ids`.

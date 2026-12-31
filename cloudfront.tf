@@ -15,7 +15,7 @@ resource "aws_cloudfront_origin_access_control" "default" {
 resource "aws_cloudfront_distribution" "default" {
   count = var.module_enabled ? 1 : 0
 
-  enabled             = true
+  enabled             = var.enabled
   is_ipv6_enabled     = var.is_ipv6_enabled
   comment             = var.name
   aliases             = var.hostnames
